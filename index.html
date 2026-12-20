@@ -49,7 +49,7 @@
     
     <div class="section">
         <p class="section-title">► LISTEN + DOWNLOAD</p>
-        <audio controls>
+        <audio data-song="The Day You Never Came" controls>
             <source src="the day you never came - ReMaster.wav" type="audio/wav">
         </audio>
         <p class="links"><a href="the day you never came - ReMaster.wav" download>↓ download wav</a></p>
@@ -72,5 +72,71 @@
     <hr>
     
     <p class="footer"><a href="https://iamdavehawkins.com">← back to all music</a> · © <script>document.write(new Date().getFullYear());</script> Dave Hawkins</p>
+<script>
+/* stream tracking v1 (Umami). Copied into each site, not imported.
+   Events, all with {song, page}:
+     play        pressed play on an in-page player
+     stream      30s actually listened in one play-through (Spotify's bar)
+     download    tapped a WAV/MP3 download
+     listen-out  tapped out to bandcamp / a streaming service (+ platform)
+   Song name comes from data-song on the <audio> (players that swap tracks set
+   audio.dataset.song when they load one), else from the file name. */
+(function(){
+  if (window.__ddStreamTracking) return; window.__ddStreamTracking = 1;
+  var PAGE = location.hostname.replace(/^www\./,'').replace(/\.?iamdavehawkins\.com$/,'') || 'home';
+  var OUT = window.STREAM_TRACK_LISTEN_OUT !== false;
+  function t(name, data){ try{ if (window.umami) umami.track(name, data); }catch(e){} }
+  function clean(u){
+    var f = decodeURIComponent(String(u||'').split('?')[0].split('/').pop() || '');
+    return f.replace(/\.(wav|mp3|m4a|flac)$/i,'').replace(/^\d+\s+/,'')
+            .replace(/\s*-\s*(dave hawkins|master|remaster|master\d*)\b.*$/i,'').replace(/(Re)?Master\d*$/,'').trim();
+  }
+  function songOf(el){ return (el.dataset && el.dataset.song) || clean(el.currentSrc || el.src); }
+  function hook(el){
+    if (el.__dd || el.tagName !== 'AUDIO') return; el.__dd = 1;
+    var heard = 0, last = null, sent = false, src = null;
+    function reset(){ heard = 0; last = null; sent = false; src = el.currentSrc || el.src; }
+    el.addEventListener('play', function(){
+      if ((el.currentSrc || el.src) !== src || el.ended) reset();
+      if (heard === 0) t('play', {song: songOf(el), page: PAGE});
+      last = el.currentTime;
+    });
+    el.addEventListener('timeupdate', function(){
+      if ((el.currentSrc || el.src) !== src) reset();
+      var now = el.currentTime;
+      if (last !== null && !el.paused) { var d = now - last; if (d > 0 && d < 1.5) heard += d; }
+      last = now;
+      if (!sent && heard >= 30) { sent = true; t('stream', {song: songOf(el), page: PAGE}); }
+    });
+    el.addEventListener('seeking', function(){ last = null; });
+    el.addEventListener('ended', function(){ last = null; src = null; });
+  }
+  var play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function(){ hook(this); return play.apply(this, arguments); };
+  function scan(){ var a = document.getElementsByTagName('audio'); for (var i = 0; i < a.length; i++) hook(a[i]); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
+  document.addEventListener('play', function(e){ hook(e.target); }, true);
+
+  var DSP = [['open.spotify.com','spotify'],['music.apple.com','apple music'],['music.youtube.com','youtube music'],
+             ['tidal.com','tidal'],['music.amazon.com','amazon music'],['bandcamp.com','bandcamp']];
+  document.addEventListener('click', function(e){
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a) return;
+    var h = a.href, song = a.getAttribute('data-song');
+    if (a.hasAttribute('download') || /\.(wav|mp3)(\?|$)/i.test(h)) {
+      var m = (a.getAttribute('aria-label') || '').match(/^download\s+(.+?)(\s+(mp3|wav))?$/i);
+      var au = document.querySelector('audio[data-song]');
+      song = song || (m && m[1]) || (au && au.dataset.song) || window.STREAM_TRACK_SONG || clean(h);
+      t('download', {song: song, page: PAGE, format: (h.match(/\.(wav|mp3)/i) || ['',''])[1].toLowerCase()});
+      return;
+    }
+    if (!OUT) return;
+    for (var i = 0; i < DSP.length; i++) if (h.indexOf(DSP[i][0]) > -1) {
+      var au2 = document.querySelector('audio[data-song]');
+      t('listen-out', {platform: DSP[i][1], song: song || (au2 && au2.dataset.song) || window.STREAM_TRACK_SONG || 'catalog', page: PAGE});
+      return;
+    }
+  });
+})();
+</script>
 </body>
 </html>
